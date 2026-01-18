@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>SISTEMA DE MONITORAMENTO - INFINITY</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { background: #0b141a; color: #25d366; font-family: 'Courier New', monospace; margin: 0; padding: 20px; overflow-x: hidden; }
+        .header { border-bottom: 2px solid #25d366; padding-bottom: 10px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        #map { height: 60vh; width: 100%; border: 2px solid #25d366; border-radius: 10px; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
+        .data-panel { background: #121b22; padding: 20px; margin-top: 20px; border: 1px solid #25d366; border-radius: 8px; line-height: 1.6; }
+        .label { color: #fff; font-weight: bold; text-transform: uppercase; font-size: 12px; }
+        .value { color: #25d366; font-size: 16px; margin-bottom: 10px; }
+        .blink { animation: blinker 1.5s linear infinite; color: red; font-weight: bold; }
+        @keyframes blinker { 50% { opacity: 0; } }
+        /* Ponto vermelho piscando no mapa */
+        .target-point { width: 20px; height: 20px; background: red; border-radius: 50%; box-shadow: 0 0 15px red; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(2.5); opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1 style="margin:0">SISTEMA INFINITY VIRTUAL</h1>
+        <span id="status-online" class="blink">● AGUARDANDO SINAL DO ALVO...</span>
+    </div>
+    <div style="text-align: right">
+        <small>LINK ATIVO:</small><br>
+        <code style="color:#fff">/Site/index.html</code>
+    </div>
+</div>
+
+<div id="map"></div>
+
+<div class="data-panel">
+    <div style="display:grid; grid-template-columns: 1fr 1fr;">
+        <div>
+            <div class="label">Coordenadas GPS:</div>
+            <div id="coords" class="value">---, ---</div>
+            
+            <div class="label">Precisão do Sinal:</div>
+            <div id="acc" class="value">---</div>
+        </div>
+        <div>
+            <div class="label">Último Sinal Recebido:</div>
+            <div id="time" class="value">---</div>
+
+            <div class="label">Dispositivo Alvo:</div>
+            <div id="dev" class="value">---</div>
+        </div>
+    </div>
+    <div style="margin-top:15px; border-top: 1px solid #333; padding-top:10px;">
+        <div class="label">Localização no Endereço:</div>
+        <div id="addr" class="value" style="color:#fff">Aguardando coordenadas para mapear rua...</div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+<script>
+    // Conexão com o banco de dados que recebe do seu GitHub
+    const firebaseConfig = { databaseURL: "https://rastreio-infinity-default-rtdb.firebaseio.com/" };
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    // Inicializa o mapa focado no Brasil
+    var map = L.map('map').setView([-15.7801, -47.9292], 4);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    var targetMarker;
+
+    // Escuta em tempo real qualquer mudança no link do alvo
+    database.ref('alvo/sinal_ativo').on('value', (snapshot) => {
+        const data = snapshot.val();
+        
+        if (data && data.lat) {
+            document.getElementById('status-online').innerText = "● ALVO LOCALIZADO EM TEMPO REAL";
+            document.getElementById('status-online').style.color = "#25d366";
+            document.getElementById('coords').innerText = data.lat + ", " + data.lon;
+            document.getElementById('acc').innerText = data.precisao || "Alta Precisão";
+            document.getElementById('time').innerText = data.timestamp;
+            document.getElementById('dev').innerText = data.dispositivo;
+
+            // Atualiza o marcador no mapa
+            if (targetMarker) map.removeLayer(targetMarker);
+            
+            var redIcon = L.divIcon({ className: 'target-point', iconSize: [20, 20], iconAnchor: [10, 10] });
+            targetMarker = L.marker([data.lat, data.lon], {icon: redIcon}).addTo(map);
+            
+            // Zoom automático na rua do alvo
+            map.setView([data.lat, data.lon], 18);
+
+            // Busca o nome da rua (Geocoding Reverso)
+            fetch(`https://nominatim.openstreetmap.org/reverse?lat=${data.lat}&lon=${data.lon}&format=json`)
+                .then(response => response.json())
+                .then(locationData => {
+                    document.getElementById('addr').innerText = locationData.display_name;
+                });
+        }
+    });
+</script>
+
+</body>
+</html>
